@@ -1,0 +1,193 @@
+{
+  "name": "Alcovia \u2014 Session Confirmed (Mock Sink)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "session-confirmed",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook \u2014 Session Confirmed",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "alcovia-session-confirmed"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $node[\"Webhook \u2014 Session Confirmed\"].json[\"body\"][\"idempotencyKey\"] }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "check-idempotency",
+      "name": "Has idempotency key?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $node[\"Webhook \u2014 Session Confirmed\"].json.body;\nconst key = body.idempotencyKey || body.sessionId;\n\nconst message = `\ud83c\udfaf Focus session complete!\\n\\n\ud83d\udd25 Streak: ${body.newStreak} day${body.newStreak === 1 ? '' : 's'}\\n\ud83e\ude99 Coins earned: +${body.coinsAwarded}\\n\u23f1 Minutes: ${body.minutesLogged}\\n\\nKeep it up!`;\n\nreturn [{\n  json: {\n    idempotencyKey: key,\n    sessionId: body.sessionId,\n    message,\n    metadata: JSON.stringify({\n      newStreak: body.newStreak,\n      coinsAwarded: body.coinsAwarded,\n      minutesLogged: body.minutesLogged\n    })\n  }\n}];"
+      },
+      "id": "build-message",
+      "name": "Build notification message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://mock-notify:3001/mock-notify",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node[\"Build notification message\"].json[\"idempotencyKey\"] }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "message",
+              "value": "={{ $node[\"Build notification message\"].json[\"message\"] }}"
+            },
+            {
+              "name": "sessionId",
+              "value": "={{ $node[\"Build notification message\"].json[\"sessionId\"] }}"
+            },
+            {
+              "name": "metadata",
+              "value": "={{ $node[\"Build notification message\"].json[\"metadata\"] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "send-to-mock",
+      "name": "POST to mock notify sink",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        900,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"ok\": true, \"message\": \"Notification dispatched\", \"sessionId\": \"{{ $node[\\\"Build notification message\\\"].json[\\\"sessionId\\\"] }}\" }",
+        "options": {}
+      },
+      "id": "respond-ok",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"ok\": false, \"reason\": \"Missing idempotency key\" }",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "respond-bad",
+      "name": "Respond 400 Bad Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        680,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook \u2014 Session Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Has idempotency key?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has idempotency key?": {
+      "main": [
+        [
+          {
+            "node": "Build notification message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 Bad Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build notification message": {
+      "main": [
+        [
+          {
+            "node": "POST to mock notify sink",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST to mock notify sink": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "alcovia-session-confirmed-workflow",
+  "tags": []
+}
